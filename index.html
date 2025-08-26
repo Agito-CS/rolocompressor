@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Rolo Compressor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c;
+            color: #e2e8f0;
+        }
+        canvas {
+            background-color: #f8fafc;
+            border-radius: 0.5rem;
+            width: 100%;
+            height: auto;
+            max-height: 400px;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-4xl w-full flex flex-col md:flex-row space-y-8 md:space-y-0 md:space-x-8 border border-gray-700">
+        
+        <!-- Controles e Resultados -->
+        <div class="flex flex-col space-y-6 md:w-1/2">
+            <h1 class="text-3xl font-bold text-center text-white">Simulador do Rolo Compressor</h1>
+            <p class="text-gray-400 text-center">Modifique os parâmetros e veja como a velocidade e o diâmetro se comportam de forma exponencial.</p>
+
+            <!-- Campo de entrada para a velocidade inicial -->
+            <div>
+                <label for="initialVelocity" class="block text-sm font-medium text-gray-400 mb-1">Velocidade Inicial (m/h)</label>
+                <input type="number" id="initialVelocity" value="5" class="w-full p-2 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Campo de entrada para o diâmetro inicial -->
+            <div>
+                <label for="initialDiameter" class="block text-sm font-medium text-gray-400 mb-1">Diâmetro Inicial (m)</label>
+                <input type="number" id="initialDiameter" value="5" class="w-full p-2 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Campo de entrada para a distância do evento -->
+            <div>
+                <label for="distanceStep" class="block text-sm font-medium text-gray-400 mb-1">Distância da mudança de comportamento (m)</label>
+                <input type="number" id="distanceStep" value="5" class="w-full p-2 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Botão de cálculo -->
+            <button id="calculateBtn" class="w-full py-3 px-6 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800">
+                Calcular e Gerar Gráfico
+            </button>
+
+            <!-- Seção de resultados -->
+            <div class="mt-6 p-4 bg-gray-700 rounded-lg">
+                <h2 class="text-xl font-bold text-white mb-2">Resultados Finais</h2>
+                <p id="finalDistance" class="text-sm text-gray-300">Distância Total Percorrida: 0 m</p>
+                <p id="finalVelocity" class="text-sm text-gray-300">Velocidade Final: 0 m/h</p>
+                <p id="finalDiameter" class="text-sm text-gray-300">Diâmetro Final: 0 m</p>
+            </div>
+        </div>
+        
+        <!-- Área do Gráfico -->
+        <div class="md:w-1/2 flex items-center justify-center bg-gray-900 rounded-xl p-4 border border-gray-700">
+            <canvas id="graphCanvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Define as constantes e elementos do DOM
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        const calculateBtn = document.getElementById('calculateBtn');
+        const initialVelocityInput = document.getElementById('initialVelocity');
+        const initialDiameterInput = document.getElementById('initialDiameter');
+        const distanceStepInput = document.getElementById('distanceStep');
+        const finalDistanceEl = document.getElementById('finalDistance');
+        const finalVelocityEl = document.getElementById('finalVelocity');
+        const finalDiameterEl = document.getElementById('finalDiameter');
+
+        /**
+         * Função para desenhar o gráfico com base nos dados fornecidos.
+         * @param {Array<Object>} data - Um array de objetos com as propriedades 'distance' e 'velocity'.
+         */
+        function drawGraph(data) {
+            // Limpa o canvas antes de desenhar
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Cores
+            const axisColor = '#333333';
+            const gridColor = '#e2e8f0';
+            const lineColor = '#3b82f6';
+            const textColor = '#333333';
+
+            // Configurações do canvas e das escalas
+            const padding = 50;
+            const canvasWidth = canvas.width;
+            const canvasHeight = canvas.height;
+            const graphWidth = canvasWidth - 2 * padding;
+            const graphHeight = canvasHeight - 2 * padding;
+            
+            // Encontra os valores máximos para dimensionar o gráfico
+            const maxDistance = Math.max(...data.map(d => d.distance), 0);
+            const maxVelocity = Math.max(...data.map(d => d.velocity), 0);
+
+            // Escalas
+            const xScale = graphWidth / maxDistance;
+            const yScale = graphHeight / maxVelocity;
+
+            // Desenha os eixos X e Y
+            ctx.beginPath();
+            ctx.strokeStyle = axisColor;
+            ctx.lineWidth = 2;
+            ctx.moveTo(padding, padding);
+            ctx.lineTo(padding, canvasHeight - padding);
+            ctx.lineTo(canvasWidth - padding, canvasHeight - padding);
+            ctx.stroke();
+
+            // Desenha as grades de referência
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]); // Linhas tracejadas
+            
+            const numGrids = 10;
+            for (let i = 1; i <= numGrids; i++) {
+                // Linhas horizontais (Velocidade)
+                const yPos = canvasHeight - padding - (i / numGrids) * graphHeight;
+                ctx.moveTo(padding, yPos);
+                ctx.lineTo(canvasWidth - padding, yPos);
+
+                // Linhas verticais (Distância)
+                const xPos = padding + (i / numGrids) * graphWidth;
+                ctx.moveTo(xPos, padding);
+                ctx.lineTo(xPos, canvasHeight - padding);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]); // Restaura a linha sólida
+
+            // Desenha os rótulos dos eixos
+            ctx.fillStyle = textColor;
+            ctx.font = '12px Inter';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillText('Distância (m)', canvasWidth / 2, canvasHeight - padding + 20);
+            ctx.save();
+            ctx.translate(padding - 20, canvasHeight / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.fillText('Velocidade (m/h)', 0, 0);
+            ctx.restore();
+
+            // Rótulos numéricos nos eixos
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            for (let i = 0; i <= numGrids; i++) {
+                const yValue = (i / numGrids) * maxVelocity;
+                const yPos = canvasHeight - padding - (i / numGrids) * graphHeight;
+                ctx.fillText(yValue.toFixed(1), padding - 5, yPos);
+            }
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            for (let i = 0; i <= numGrids; i++) {
+                const xValue = (i / numGrids) * maxDistance;
+                const xPos = padding + (i / numGrids) * graphWidth;
+                ctx.fillText(xValue.toFixed(0), xPos, canvasHeight - padding + 5);
+            }
+
+            // Desenha a linha da curva
+            ctx.beginPath();
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 3;
+            
+            // Move para o ponto inicial
+            ctx.moveTo(padding, canvasHeight - padding - data[0].velocity * yScale);
+            
+            // Desenha a linha para cada ponto de dados
+            data.forEach(point => {
+                const x = padding + point.distance * xScale;
+                const y = canvasHeight - padding - point.velocity * yScale;
+                ctx.lineTo(x, y);
+            });
+            
+            ctx.stroke();
+
+            // Desenha círculos nos pontos de dados para destacar
+            data.forEach(point => {
+                const x = padding + point.distance * xScale;
+                const y = canvasHeight - padding - point.velocity * yScale;
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                ctx.fillStyle = lineColor;
+                ctx.fill();
+            });
+        }
+
+        // Adiciona um evento ao botão para iniciar o cálculo
+        calculateBtn.addEventListener('click', () => {
+            // Pega os valores dos inputs
+            const initialVelocity = parseFloat(initialVelocityInput.value) || 0;
+            let currentVelocity = initialVelocity;
+            
+            const initialDiameter = parseFloat(initialDiameterInput.value) || 0;
+            let currentDiameter = initialDiameter;
+            
+            const distanceStep = parseFloat(distanceStepInput.value) || 0;
+            
+            // Valida as entradas
+            if (initialVelocity <= 0 || initialDiameter <= 0 || distanceStep <= 0) {
+                alert('Por favor, insira valores positivos para todos os campos.');
+                return;
+            }
+
+            const dataPoints = [];
+            const maxDistance = 100; // Limite a distância para evitar cálculos infinitos ou muito longos
+            let distance = 0;
+            
+            // Adiciona o ponto inicial
+            dataPoints.push({ distance: 0, velocity: currentVelocity, diameter: currentDiameter });
+            
+            // Simula o comportamento do rolo
+            while (distance < maxDistance) {
+                distance += distanceStep;
+                currentVelocity *= 2;
+                currentDiameter /= 2;
+                dataPoints.push({ distance: distance, velocity: currentVelocity, diameter: currentDiameter });
+            }
+
+            // Encontra os valores finais
+            const finalPoint = dataPoints[dataPoints.length - 1];
+
+            // Exibe os resultados finais
+            finalDistanceEl.textContent = `Distância Total Percorrida: ${finalPoint.distance} m`;
+            finalVelocityEl.textContent = `Velocidade Final: ${finalPoint.velocity.toFixed(2)} m/h`;
+            finalDiameterEl.textContent = `Diâmetro Final: ${finalPoint.diameter.toFixed(2)} m`;
+            
+            // Redimensiona o canvas para o tamanho do container
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+
+            // Desenha o gráfico
+            drawGraph(dataPoints);
+        });
+
+        // Adiciona um listener para o carregamento da janela
+        window.addEventListener('load', () => {
+            // Executa o cálculo inicial quando a página carrega
+            calculateBtn.click();
+        });
+
+        // Redimensiona o canvas quando a janela é redimensionada
+        window.addEventListener('resize', () => {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            // Redesenha o gráfico para se ajustar ao novo tamanho
+            calculateBtn.click();
+        });
+    </script>
+</body>
+</html>
